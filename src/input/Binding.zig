@@ -653,6 +653,15 @@ pub const Action = union(enum) {
     ///     process is not running
     toggle_readonly,
 
+    /// Set read-only mode for the current surface to an explicit state:
+    /// `set_readonly:on` or `set_readonly:off`. See `toggle_readonly` for
+    /// what read-only mode does. Unlike the toggle this is idempotent, so
+    /// an embedder driving the state programmatically (via the
+    /// binding-action API) can converge on a desired state without
+    /// tracking the current one. The `readonly` apprt action is fired
+    /// with the resulting state either way.
+    set_readonly: SetReadonly,
+
     /// Resize the current split in the specified direction and amount in
     /// pixels. The two arguments should be joined with a comma (`,`),
     /// like in `resize_split:up,10`.
@@ -1015,6 +1024,11 @@ pub const Action = union(enum) {
     pub const NavigateSearch = enum {
         previous,
         next,
+    };
+
+    pub const SetReadonly = enum {
+        off,
+        on,
     };
 
     pub const AdjustSelection = enum {
@@ -1424,6 +1438,7 @@ pub const Action = union(enum) {
             .goto_window,
             .toggle_split_zoom,
             .toggle_readonly,
+            .set_readonly,
             .resize_split,
             .equalize_splits,
             .inspector,
@@ -3360,6 +3375,26 @@ test "parse: action with enum" {
         try testing.expect(binding.action == .new_split);
         try testing.expectEqual(Action.SplitDirection.right, binding.action.new_split);
     }
+}
+
+// Fork-local (ControlDeck): the exact `set_readonly:on|off` grammar is the
+// embedder's idempotent input-lock contract — freeze it.
+test "parse: set_readonly" {
+    const testing = std.testing;
+
+    {
+        const binding = try parseSingle("a=set_readonly:on");
+        try testing.expect(binding.action == .set_readonly);
+        try testing.expectEqual(Action.SetReadonly.on, binding.action.set_readonly);
+    }
+    {
+        const binding = try parseSingle("a=set_readonly:off");
+        try testing.expect(binding.action == .set_readonly);
+        try testing.expectEqual(Action.SetReadonly.off, binding.action.set_readonly);
+    }
+    // no parameter / bad parameter must fail (no default is declared)
+    try testing.expectError(Error.InvalidFormat, parseSingle("a=set_readonly"));
+    try testing.expectError(Error.InvalidFormat, parseSingle("a=set_readonly:maybe"));
 }
 
 test "parse: action with enum with default" {
